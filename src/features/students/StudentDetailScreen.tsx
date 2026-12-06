@@ -11,9 +11,9 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import TasksScreen from "../tasks/TasksScreen";
 import CalendarScreen from "../calendar/CalendarScreen";
 import StatsScreen from "../stats/StatsScreen";
+import TeacherTasksPanel from "./TeacherTasksPanel";
 
 interface StudentDetailScreenProps {
   teacherId: string;
@@ -66,7 +66,7 @@ export default function StudentDetailScreen({
           <Tabs.Tab value="stats">Estadísticas</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="tasks" pt="md">
-          <TasksScreen userId={student.studentId} readOnly={true} />
+          <TeacherTasksPanel studentId={student.studentId} />
         </Tabs.Panel>
         <Tabs.Panel value="calendar" pt="md">
           <CalendarScreen userId={student.studentId} />
