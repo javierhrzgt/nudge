@@ -7,7 +7,7 @@ import { nextPosition } from "../../lib/plan/nextPosition";
 
 interface TaskModalProps {
   opened: boolean;
-  onClosed: () => void;
+  onClose: () => void;
   studentId: string;
   positions: number[];
   task?: { id: string; title: string };
@@ -15,7 +15,7 @@ interface TaskModalProps {
 
 export default function TaskModal({
   opened,
-  onClosed,
+  onClose,
   studentId,
   positions,
   task,
@@ -31,11 +31,11 @@ export default function TaskModal({
     setErrors(taskErrors);
     if (taskErrors.length > 0) return;
     if (task) {
-      update.mutate({ id: task.id, title }, { onSuccess: onClosed });
+      update.mutate({ id: task.id, title }, { onSuccess: onClose });
     } else {
       create.mutate(
         { title, position: nextPosition(positions) },
-        { onSuccess: onClosed },
+        { onSuccess: onClose },
       );
     }
   }
@@ -43,7 +43,7 @@ export default function TaskModal({
   return (
     <Modal
       opened={opened}
-      onClose={onClosed}
+      onClose={onClose}
       title={task ? "Editar tarea" : "Nueva tarea"}
     >
       <form

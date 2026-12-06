@@ -65,7 +65,7 @@ export default function TeacherTasksPanel({
       {modal?.kind === "create" && (
         <TaskModal
           opened
-          onClosed={() => setModal(null)}
+          onClose={() => setModal(null)}
           studentId={studentId}
           positions={positions}
         />
@@ -73,7 +73,7 @@ export default function TeacherTasksPanel({
       {modal?.kind === "edit" && (
         <TaskModal
           opened
-          onClosed={() => setModal(null)}
+          onClose={() => setModal(null)}
           studentId={studentId}
           positions={positions}
           task={modal.task}
@@ -82,7 +82,7 @@ export default function TeacherTasksPanel({
       {modal?.kind === "archive" && (
         <ArchiveTaskModal
           opened
-          onClosed={() => setModal(null)}
+          onClose={() => setModal(null)}
           studentId={studentId}
           task={modal.task}
         />
