@@ -16,7 +16,7 @@ export default function MainNav({ items, placement }: Readonly<MainNavProps>) {
       flex={isFooter ? 1 : undefined}
       w="auto"
       py={isFooter ? undefined : 6}
-      px={isFooter ? undefined : "md"}
+      px={isFooter ? 4 : "md"}
       variant={isFooter ? "filled" : "light"}
       style={
         isFooter
