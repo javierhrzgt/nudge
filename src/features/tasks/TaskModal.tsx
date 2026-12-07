@@ -4,6 +4,7 @@ import { useUpdateTask } from "./useUpdateTask";
 import { validateTask } from "../../lib/plan/validateTask";
 import { Alert, Modal, Stack, TextInput, Text, Button } from "@mantine/core";
 import { nextPosition } from "../../lib/plan/nextPosition";
+import { MAX_TITLE_LENGTH } from "../../lib/limits";
 
 interface TaskModalProps {
   opened: boolean;
@@ -39,6 +40,7 @@ export default function TaskModal({
       );
     }
   }
+  const titleLength = title.trim().length;
 
   return (
     <Modal
@@ -54,9 +56,19 @@ export default function TaskModal({
       >
         <Stack>
           <TextInput
+            inputWrapperOrder={["label", "input", "description", "error"]}
             label="Título"
             value={title}
             onChange={(e) => setTitle(e.currentTarget.value)}
+            description={
+              <Text
+                span
+                size="xs"
+                c={titleLength <= MAX_TITLE_LENGTH ? "dimmed" : "red"}
+              >
+                {titleLength}/{MAX_TITLE_LENGTH}
+              </Text>
+            }
           />
           {errors.length > 0 && (
             <Alert color="red">
