@@ -46,7 +46,7 @@ export default function AppLayout({ userId, items }: Readonly<AppLayoutProps>) {
         </Container>
       </AppShell.Main>
       <AppShell.Footer>
-        <Group grow h={"100%"} px="xs" gap="xs">
+        <Group grow h={"100%"} px="xs" gap="xs" wrap="nowrap">
           <MainNav items={items} placement="footer" />
         </Group>
       </AppShell.Footer>
