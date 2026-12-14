@@ -1,16 +1,26 @@
+import {
+  IconCalendar,
+  IconChartBar,
+  IconChecklist,
+  IconHome,
+  IconSettings,
+  IconUsers,
+  type Icon,
+} from "@tabler/icons-react";
 export interface NavItemsParams {
   to: string;
   label: string;
+  icon: Icon;
 }
 
 export const studentNavItems: NavItemsParams[] = [
-  { to: "/today", label: "Hoy" },
-  { to: "/tasks", label: "Tareas" },
-  { to: "/calendar", label: "Calendario" },
-  { to: "/stats", label: "Estadísticas" },
-  { to: "/settings", label: "Ajustes" },
+  { to: "/today", label: "Hoy", icon: IconHome },
+  { to: "/tasks", label: "Tareas", icon: IconChecklist },
+  { to: "/calendar", label: "Calendario", icon: IconCalendar },
+  { to: "/stats", label: "Estadísticas", icon: IconChartBar },
+  { to: "/settings", label: "Ajustes", icon: IconSettings },
 ];
 
 export const teacherNavItems: NavItemsParams[] = [
-  { to: "/students", label: "Estudiantes" },
+  { to: "/students", label: "Estudiantes", icon: IconUsers },
 ];
