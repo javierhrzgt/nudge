@@ -14,7 +14,9 @@ export function useTasks(userId: string) {
         .is("goals.archived_at", null)
         .eq("student_id", userId)
         .order("position")
-        .order("position", { referencedTable: "goals" });
+        .order("id")
+        .order("position", { referencedTable: "goals" })
+        .order("id", { referencedTable: "goals" });
 
       if (error) throw new Error(error.message);
 

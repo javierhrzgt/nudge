@@ -26,7 +26,7 @@ interface TasksScreenProps {
   readOnly?: boolean;
   headerAction?: ReactNode;
   renderTaskActions?: (task: TaskItem) => ReactNode;
-  renderGoalActions?: (goal: GoalItem) => ReactNode;
+  renderGoalActions?: (goal: GoalItem, task: TaskItem) => ReactNode;
   renderTaskFooter?: (task: TaskItem) => ReactNode;
 }
 
@@ -140,7 +140,7 @@ export default function TasksScreen({
                                 Desmarcar
                               </Button>
                             )}
-                            {renderGoalActions?.(g)}
+                            {renderGoalActions?.(g, t)}
                           </Group>
                         </Group>
                       ))}
