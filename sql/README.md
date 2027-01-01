@@ -46,9 +46,21 @@ select id from profiles where role = 'student'
 on conflict do nothing;
 ```
 
+## Creating a teacher account
+
+The `on_auth_user_created` trigger reads the role from `app_metadata`, which clients cannot write, so every self-registered user is a `student`. To create a teacher, sign the account up normally and promote it from the SQL editor:
+
+```sql
+update profiles set role = 'teacher'
+where id = (select id from auth.users where email = 'teacher@example.com');
+
+delete from settings
+where user_id = (select id from auth.users where email = 'teacher@example.com');
+```
+
 ## Security model (summary)
 
-- **The role lives in `profiles.role`.** It is read from `user_metadata` only at sign-up.
+- **The role lives in `profiles.role`.** It is read from `app_metadata` only at sign-up.
 - **Students do not write directly** to `tasks`, `goals` or `study_sessions`: everything
   goes through RPCs (`security definer`) that check ownership with `auth.uid()`.
 - **Teachers** edit the plan (`title`, `est_minutes`, `position`, `archived_at`) of the
