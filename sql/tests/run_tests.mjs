@@ -64,7 +64,8 @@ async function setupMock() {
     create table auth.users (
       id uuid primary key default gen_random_uuid(),
       email text,
-      raw_user_meta_data jsonb not null default '{}'::jsonb
+      raw_user_meta_data jsonb not null default '{}'::jsonb,
+      raw_app_meta_data jsonb not null default '{}'::jsonb
     );
     create function auth.uid() returns uuid language sql stable as $$
       select nullif((nullif(current_setting('request.jwt.claims', true), '')::jsonb)->>'sub','')::uuid
@@ -80,12 +81,12 @@ async function setupMock() {
 
 async function seed() {
   await db.exec(`
-    insert into auth.users (id, email, raw_user_meta_data) values
-      ('${T}',  't1@x.com', '{"role":"teacher","display_name":"Profe Uno"}'),
-      ('${T2}', 't2@x.com', '{"role":"teacher"}'),
-      ('${S}',  's1@x.com', '{}'),
-      ('${S2}', 's2@x.com', '{"role":"student"}'),
-      ('${U5}', 's5@x.com', '{"role":"admin"}');
+        insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
+      ('${T}',  't1@x.com', '{"display_name":"Profe Uno"}', '{"role":"teacher"}'),
+      ('${T2}', 't2@x.com', '{}',                           '{"role":"teacher"}'),
+      ('${S}',  's1@x.com', '{}',                           '{}'),
+      ('${S2}', 's2@x.com', '{"role":"teacher"}',           '{}'),
+      ('${U5}', 's5@x.com', '{}',                           '{"role":"admin"}');
     insert into teacher_students (teacher_id, student_id, status) values ('${T}', '${S}', 'active');
     insert into tasks (id, student_id, title, position) values
       ('${tS}',  '${S}',  'Tarea S',  1),
@@ -108,6 +109,7 @@ async function suiteTrigger() {
   check('A3 display_name de metadata', byId[T]?.display_name === 'Profe Uno');
   check('A4 display_name por defecto = parte del email', byId[S]?.display_name === 's1');
   check('A5 rol invalido "admin" se vuelve student', byId[U5]?.role === 'student');
+    check('A7 un "teacher" en user_metadata se ignora (S2 sigue siendo student)', byId[S2]?.role === 'student');
   const s = await db.query('select user_id from settings');
   const ids = s.rows.map(r => r.user_id);
   check('A6 settings solo para estudiantes (3)', ids.length === 3 && !ids.includes(T) && !ids.includes(T2), `(${ids.length})`);

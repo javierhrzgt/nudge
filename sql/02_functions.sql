@@ -406,8 +406,9 @@ create trigger settings_validate_timezone
 
 -- =====================================================================
 -- 4. TRIGGER DE ALTA DE USUARIOS
--- El rol se lee de user_metadata SOLO al registrarse; despues manda
--- profiles.role. Ser "teacher" sin vinculo activo no da acceso a nada.
+-- El rol se lee de app_metadata SOLO al registrarse (el cliente no puede
+-- escribirlo, a diferencia de user_metadata); despues manda profiles.role.
+-- Ser "teacher" sin vinculo activo no da acceso a nada.
 -- =====================================================================
 
 create or replace function handle_new_user()
@@ -419,7 +420,7 @@ as $$
 declare
   v_role text;
 begin
-  v_role := coalesce(new.raw_user_meta_data->>'role', 'student');
+  v_role := coalesce(new.raw_app_meta_data->>'role', 'student');
   if v_role not in ('student', 'teacher') then
     v_role := 'student';
   end if;
