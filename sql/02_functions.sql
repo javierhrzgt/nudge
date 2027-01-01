@@ -467,6 +467,123 @@ create trigger block_completed_goal_minutes
   before update of est_minutes on goals
   for each row execute function block_completed_goal_minutes();
 
+-- =====================================================================
+-- INVITACIONES (profesor -> estudiante)
+-- =====================================================================
+
+-- Interna: exige que quien llama sea profesor
+create or replace function assert_teacher() returns void
+language plpgsql security definer stable
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1 from profiles where id = auth.uid() and role = 'teacher'
+  ) then
+    raise exception 'Solo los profesores pueden hacer esto';
+  end if;
+end;
+$$;
+
+create or replace function create_invitation(p_label text) returns uuid
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_label text := btrim(coalesce(p_label, ''));
+  v_id uuid;
+begin
+  perform assert_teacher();
+
+  if char_length(v_label) = 0 or char_length(v_label) > 100 then
+    raise exception 'La etiqueta debe tener entre 1 y 100 caracteres';
+  end if;
+
+  if (
+    select count(*) from invitations
+     where teacher_id = auth.uid()
+       and status = 'pending'
+       and expires_at > now()
+  ) >= 20 then
+    raise exception 'Tienes demasiadas invitaciones pendientes (maximo 20)';
+  end if;
+
+  insert into invitations (teacher_id, label)
+  values (auth.uid(), v_label)
+  returning id into v_id;
+
+  return v_id;
+end;
+$$;
+
+create or replace function cancel_invitation(p_id uuid) returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  perform assert_teacher();
+
+  update invitations
+     set status = 'cancelled'
+   where id = p_id
+     and teacher_id = auth.uid()
+     and status = 'pending';
+
+  if not found then
+    raise exception 'La invitacion no existe o ya no esta pendiente';
+  end if;
+end;
+$$;
+
+-- La llama alguien SIN sesion (la pagina del enlace): solo devuelve
+-- datos si el token es valido. Un token malo o caducado = cero filas.
+create or replace function get_invitation_preview(p_token uuid)
+returns table (teacher_name text, label text)
+language sql security definer stable
+set search_path = public
+as $$
+  select p.display_name, i.label
+    from invitations i
+    join profiles p on p.id = i.teacher_id
+   where i.id = p_token
+     and i.status = 'pending'
+     and i.expires_at > now();
+$$;
+
+create or replace function accept_invitation(p_token uuid) returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_inv invitations%rowtype;
+begin
+  perform assert_student();
+
+  select * into v_inv
+    from invitations
+   where id = p_token
+     and status = 'pending'
+     and expires_at > now()
+   for update;
+
+  if not found then
+    raise exception 'La invitacion no existe, caduco o ya fue usada';
+  end if;
+
+  if exists (select 1 from teacher_students where student_id = auth.uid()) then
+    raise exception 'Ya tienes un profesor vinculado';
+  end if;
+
+  insert into teacher_students (teacher_id, student_id, status)
+  values (v_inv.teacher_id, auth.uid(), 'active');
+
+  update invitations
+     set status = 'accepted',
+         accepted_by = auth.uid(),
+         accepted_at = now()
+   where id = v_inv.id;
+end;
+$$;
 
 -- =====================================================================
 -- 5. PERMISOS DE EJECUCION
@@ -509,3 +626,17 @@ grant execute on function edit_completion_date(uuid, date) to authenticated;
 revoke execute on function handle_new_user() from public, anon, authenticated;
 revoke execute on function validate_settings_timezone() from public, anon, authenticated;
 revoke execute on function block_completed_goal_minutes() from public, anon, authenticated;
+
+-- Invitaciones
+revoke execute on function assert_teacher() from public, anon, authenticated;
+
+revoke execute on function create_invitation(text) from public, anon;
+revoke execute on function cancel_invitation(uuid) from public, anon;
+revoke execute on function accept_invitation(uuid) from public, anon;
+grant execute on function create_invitation(text) to authenticated;
+grant execute on function cancel_invitation(uuid) to authenticated;
+grant execute on function accept_invitation(uuid) to authenticated;
+
+-- Esta es la unica que puede llamar anon (la pagina del enlace, antes de entrar)
+revoke execute on function get_invitation_preview(uuid) from public;
+grant execute on function get_invitation_preview(uuid) to anon, authenticated;

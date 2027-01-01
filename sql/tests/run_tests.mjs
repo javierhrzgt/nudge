@@ -118,7 +118,7 @@ async function suiteTrigger() {
 async function suiteAnon() {
   console.log('B. anon');
   await asUser(null, async (q) => {
-    for (const t of ['profiles','teacher_students','settings','tasks','study_sessions','goals','suggestions']) {
+    for (const t of ['profiles','teacher_students','settings','tasks','study_sessions','goals','suggestions','invitations']) {
       const r = await q(`select * from ${t}`);
       check(`B1 anon no puede leer ${t}`, denied(r), r.ok ? '(pudo leer)' : `(${r.code})`);
     }
@@ -459,8 +459,8 @@ async function suitePrivileges() {
   const q = async (sql) => (await db.query(sql)).rows;
   const pub = ['start_session(timestamptz,date)','finish_session(uuid,int,uuid[])','create_manual_session(timestamptz,date,int,uuid[])',
     'edit_session(uuid,timestamptz,date,int)','discard_session(uuid)','set_goal_completed(uuid,date)','unset_goal_completed(uuid)',
-    'edit_completion_date(uuid,date)','is_my_student(uuid)','is_my_teacher(uuid)'];
-  const internal = ['student_today()','assert_student()','check_session_start(timestamptz,date)','handle_new_user()','validate_settings_timezone()'];
+    'edit_completion_date(uuid,date)','is_my_student(uuid)','is_my_teacher(uuid)','create_invitation(text)','cancel_invitation(uuid)','accept_invitation(uuid)'];
+  const internal = ['student_today()','assert_student()','check_session_start(timestamptz,date)','handle_new_user()','validate_settings_timezone()','assert_teacher()'];
   for (const f of pub) {
     const [a] = await q(`select has_function_privilege('anon','${f}','execute') as v`);
     const [b] = await q(`select has_function_privilege('authenticated','${f}','execute') as v`);
@@ -482,9 +482,137 @@ async function suitePrivileges() {
     JSON.stringify(goalsUpd) === JSON.stringify(['archived_at','est_minutes','position','title']), JSON.stringify(goalsUpd));
   const tablesW = cols.filter(c => c.grantee === 'authenticated').map(c => c.table_name);
   check('F5 authenticated no tiene escritura en study_sessions/profiles/teacher_students/suggestions',
-    !tablesW.some(t => ['study_sessions','profiles','teacher_students','suggestions'].includes(t)), JSON.stringify([...new Set(tablesW)]));
+    !tablesW.some(t => ['study_sessions','profiles','teacher_students','suggestions','invitations'].includes(t)), JSON.stringify([...new Set(tablesW)]));
   const rls = await q(`select relname, relrowsecurity from pg_class where relnamespace='public'::regnamespace and relkind='r' order by 1`);
-  check('F6 RLS activo en las 7 tablas', rls.length === 7 && rls.every(r => r.relrowsecurity), JSON.stringify(rls));
+  check('F6 RLS activo en las 8 tablas', rls.length === 8 && rls.every(r => r.relrowsecurity), JSON.stringify(rls));
+    const [pa] = await q(`select has_function_privilege('anon','get_invitation_preview(uuid)','execute') as v`);
+  const [pb] = await q(`select has_function_privilege('authenticated','get_invitation_preview(uuid)','execute') as v`);
+  check('F7 get_invitation_preview: anon SI, authenticated SI', pa.v === true && pb.v === true, `(anon=${pa.v}, auth=${pb.v})`);
+}
+
+async function suiteInvitations() {
+  console.log('G. invitaciones');
+  // cambia de usuario a mitad de una prueba (mismo rol)
+  const who = (q, uid) =>
+    q(`select set_config('request.jwt.claims', '{"sub":"${uid}"}', true)`);
+
+  // --- crear: quien, etiqueta, tope ---
+  await asUser(T, async (q) => {
+    let r = await q(`select create_invitation('Ana') as id`);
+    check('G1 un profesor crea una invitacion', r.ok && !!r.rows[0]?.id, JSON.stringify(r));
+    r = await q(`select create_invitation('   ')`);
+    check('G2 etiqueta vacia rechazada', has(r, 'etiqueta'), JSON.stringify(r));
+    r = await q(`select create_invitation(repeat('a', 101))`);
+    check('G3 etiqueta de 101 caracteres rechazada', has(r, 'etiqueta'), JSON.stringify(r));
+  });
+
+  await asUser(S, async (q) => {
+    const r = await q(`select create_invitation('Ana')`);
+    check('G4 un estudiante no puede crear invitaciones', has(r, 'Solo los profesores'), JSON.stringify(r));
+  });
+
+  await asUser(T, async (q) => {
+    for (let i = 0; i < 20; i++) await q(`select create_invitation('P${i}')`);
+    const r = await q(`select create_invitation('una mas')`);
+    check('G5 maximo 20 invitaciones pendientes', has(r, 'maximo 20'), JSON.stringify(r));
+  });
+
+  // --- lectura y escritura directa ---
+  await asUser(T, async (q) => {
+    await q(`select create_invitation('de T')`);
+    await who(q, T2);
+    await q(`select create_invitation('de T2')`);
+    const r = await q(`select label from invitations`);
+    check('G6 cada profesor ve solo sus invitaciones',
+      r.ok && r.rows.length === 1 && r.rows[0].label === 'de T2', JSON.stringify(r));
+  });
+
+  await asUser(T, async (q) => {
+    let r = await q(`insert into invitations (teacher_id, label) values ('${T}', 'directa')`);
+    check('G7 insert directo en invitations: permission denied', denied(r), JSON.stringify(r));
+    await q(`select create_invitation('x')`);
+    r = await q(`update invitations set status = 'accepted'`);
+    check('G8 update directo en invitations: permission denied', denied(r), JSON.stringify(r));
+  });
+
+  // --- vista previa (la llama alguien sin sesion) ---
+  await asUser(T, async (q) => {
+    const id = (await q(`select create_invitation('Ana') as id`)).rows[0]?.id;
+    await q('set local role anon');
+    let r = await q(`select teacher_name, label from get_invitation_preview('${id}')`);
+    check('G9 anon ve quien invita con un token valido',
+      r.ok && r.rows.length === 1 && r.rows[0].teacher_name === 'Profe Uno' && r.rows[0].label === 'Ana',
+      JSON.stringify(r));
+    r = await q(`select * from get_invitation_preview('${FAKE}')`);
+    check('G10 token desconocido: sin filas', r.ok && r.rows.length === 0, JSON.stringify(r));
+  });
+
+  // --- caducada ---
+  await asUser(T, async (q) => {
+    const id = (await q(`select create_invitation('Vieja') as id`)).rows[0]?.id;
+    await q('reset role');
+    await q(`update invitations set expires_at = now() - interval '1 day' where id = '${id}'`);
+    await q('set local role anon');
+    let r = await q(`select * from get_invitation_preview('${id}')`);
+    check('G11 una invitacion caducada no se muestra', r.ok && r.rows.length === 0, JSON.stringify(r));
+    await q('set local role authenticated');
+    await who(q, S2);
+    r = await q(`select accept_invitation('${id}')`);
+    check('G12 no se acepta una invitacion caducada', has(r, 'caduco'), JSON.stringify(r));
+  });
+
+  // --- aceptar ---
+  await asUser(T, async (q) => {
+    const id = (await q(`select create_invitation('Ana') as id`)).rows[0]?.id;
+    await who(q, S2);
+    let r = await q(`select accept_invitation('${id}')`);
+    check('G13 un estudiante sin profesor acepta la invitacion', r.ok, JSON.stringify(r));
+    r = await q(`select teacher_id, status from teacher_students where student_id = '${S2}'`);
+    check('G14 queda vinculado y activo',
+      r.rows.length === 1 && r.rows[0].teacher_id === T && r.rows[0].status === 'active', JSON.stringify(r));
+    await who(q, T);
+    r = await q(`select status, accepted_by from invitations where id = '${id}'`);
+    check('G15 la invitacion queda aceptada por ese estudiante',
+      r.rows[0]?.status === 'accepted' && r.rows[0]?.accepted_by === S2, JSON.stringify(r));
+    r = await q(`select is_my_student('${S2}') as v`);
+    check('G16 el profesor ya ve al estudiante como suyo', r.rows[0]?.v === true, JSON.stringify(r));
+    await who(q, U5);
+    r = await q(`select accept_invitation('${id}')`);
+    check('G17 una invitacion usada no se reutiliza', has(r, 'ya fue usada'), JSON.stringify(r));
+  });
+
+  await asUser(T2, async (q) => {
+    const id = (await q(`select create_invitation('X') as id`)).rows[0]?.id;
+    await who(q, S); // S ya tiene profesor (T)
+    let r = await q(`select accept_invitation('${id}')`);
+    check('G18 quien ya tiene profesor no acepta otra invitacion', has(r, 'Ya tienes un profesor'), JSON.stringify(r));
+    await who(q, T);
+    r = await q(`select accept_invitation('${id}')`);
+    check('G19 un profesor no puede aceptar invitaciones', has(r, 'Solo los estudiantes'), JSON.stringify(r));
+  });
+
+  // --- cancelar ---
+  await asUser(T, async (q) => {
+    const id = (await q(`select create_invitation('Ana') as id`)).rows[0]?.id;
+    await who(q, T2);
+    let r = await q(`select cancel_invitation('${id}')`);
+    check('G20 un profesor no cancela invitaciones ajenas', has(r, 'no existe'), JSON.stringify(r));
+    await who(q, T);
+    r = await q(`select cancel_invitation('${id}')`);
+    check('G21 el profesor cancela la suya', r.ok, JSON.stringify(r));
+    await q('set local role anon');
+    r = await q(`select * from get_invitation_preview('${id}')`);
+    check('G22 una invitacion cancelada no se muestra', r.ok && r.rows.length === 0, JSON.stringify(r));
+  });
+
+  // --- anon ---
+  await asUser(null, async (q) => {
+    for (const fn of ['create_invitation', 'accept_invitation', 'cancel_invitation']) {
+      const arg = fn === 'create_invitation' ? `'x'` : `'${FAKE}'`;
+      const r = await q(`select ${fn}(${arg})`);
+      check(`G23 anon no puede ejecutar ${fn}`, denied(r), JSON.stringify(r));
+    }
+  }, 'anon');
 }
 
 async function runAll(label) {
@@ -494,6 +622,7 @@ async function runAll(label) {
   await suiteStudentDirect();
   await suiteTeacher();
   await suiteRPC();
+  await suiteInvitations();
   await suitePrivileges();
 }
 

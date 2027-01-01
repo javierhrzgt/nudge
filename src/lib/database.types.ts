@@ -75,6 +75,54 @@ export type Database = {
           },
         ]
       }
+      invitations: {
+        Row: {
+          accepted_at: string | null
+          accepted_by: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          label: string
+          status: string
+          teacher_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          label: string
+          status?: string
+          teacher_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_by?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          label?: string
+          status?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitations_accepted_by_fkey"
+            columns: ["accepted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitations_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           display_name: string
@@ -295,11 +343,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_invitation: { Args: { p_token: string }; Returns: undefined }
       assert_student: { Args: never; Returns: undefined }
+      assert_teacher: { Args: never; Returns: undefined }
+      cancel_invitation: { Args: { p_id: string }; Returns: undefined }
       check_session_start: {
         Args: { p_local_date: string; p_started_at: string }
         Returns: undefined
       }
+      create_invitation: { Args: { p_label: string }; Returns: string }
       create_manual_session: {
         Args: {
           p_duration: number
@@ -326,6 +378,13 @@ export type Database = {
       finish_session: {
         Args: { p_duration: number; p_goal_ids: string[]; p_session_id: string }
         Returns: undefined
+      }
+      get_invitation_preview: {
+        Args: { p_token: string }
+        Returns: {
+          label: string
+          teacher_name: string
+        }[]
       }
       is_my_student: { Args: { p_student: string }; Returns: boolean }
       is_my_teacher: { Args: { p_teacher: string }; Returns: boolean }

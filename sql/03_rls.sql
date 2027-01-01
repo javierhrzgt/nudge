@@ -11,7 +11,7 @@
 
 -- Seguridad base: anon no toca nada
 revoke all on profiles, teacher_students, settings, tasks,
-              study_sessions, goals, suggestions from anon;
+              study_sessions, goals, suggestions,invitations from anon;
 
 -- ---- profiles: solo lectura (el alta la hace el trigger) ----
 alter table profiles enable row level security;
@@ -37,6 +37,16 @@ drop policy if exists "teacher_students_select" on teacher_students;
 create policy "teacher_students_select" on teacher_students
   for select
   using (teacher_id = auth.uid() or student_id = auth.uid());
+
+-- ---- invitations: el profesor lee las suyas; todo lo demas, por RPC ----
+alter table invitations enable row level security;
+revoke all on invitations from authenticated;
+grant select on invitations to authenticated;
+
+drop policy if exists "invitations_select" on invitations;
+create policy "invitations_select" on invitations
+  for select
+  using (teacher_id = auth.uid());
 
 -- ---- settings: el estudiante edita lo suyo; el profesor solo lee ----
 alter table settings enable row level security;
