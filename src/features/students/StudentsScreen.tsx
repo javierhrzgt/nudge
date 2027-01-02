@@ -1,14 +1,13 @@
 import { Alert, Center, Loader, Paper, Stack, Text } from "@mantine/core";
 import { useStudents } from "./useStudents";
 import { Link } from "react-router";
+import InvitationsPanel from "./InvitationsPanel";
 
 interface StudentsScreenProps {
   userId: string;
 }
 
-export default function StudentsScreen({
-  userId,
-}: Readonly<StudentsScreenProps>) {
+function StudentList({ userId }: Readonly<{ userId: string }>) {
   const studentsQuery = useStudents(userId);
 
   if (studentsQuery.isPending)
@@ -43,6 +42,17 @@ export default function StudentsScreen({
           <Text>{student.displayName}</Text>
         </Paper>
       ))}
+    </Stack>
+  );
+}
+
+export default function StudentsScreen({
+  userId,
+}: Readonly<StudentsScreenProps>) {
+  return (
+    <Stack>
+      <InvitationsPanel teacherId={userId} />
+      <StudentList userId={userId} />
     </Stack>
   );
 }
